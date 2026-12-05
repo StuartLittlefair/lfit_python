@@ -44,14 +44,14 @@ def thumbPlot(chain, labels, **kwargs):
     return fig
 
 
-def initialise_walkers(p, scatter, nwalkers, ln_prob, model, input_fname):
+def initialise_walkers(p, scatter, nwalkers, ln_prob, model):
     print("\n\nInitialising walkers")
 
     # Create starting ball of walkers with a certain amount of scatter
     p0 = np.array(emcee.utils.sample_ball(p, scatter * p, size=nwalkers))
 
     print("Checking initial walker ball for invalid locations...")
-    ln_probs = [ln_prob(p, input_fname) for p in p0]
+    ln_probs = [ln_prob(p, model) for p in p0]
     print("Done!")
     isValid = np.isfinite(ln_probs)
     whereInvalid = np.where(~isValid)[0]  # Only take the 0th dimension
@@ -73,7 +73,7 @@ def initialise_walkers(p, scatter, nwalkers, ln_prob, model, input_fname):
         # check walkers that were previously found to be bad, and update those.
         for i, loc in enumerate(whereInvalid):
             # print("getting ln_prob of value at location {}".format(loc))
-            isValid[loc] = np.isfinite(ln_prob(p0[loc], input_fname))
+            isValid[loc] = np.isfinite(ln_prob(p0[loc], model))
             print("  {}/{}".format(i + 1, numInvalid), end="\r")
         print()
         whereInvalid = np.where(~isValid)[0]

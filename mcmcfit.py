@@ -22,8 +22,6 @@ import mcmc_utils as utils
 import plot_lc_model as plotCV
 from CVModel import construct_model, extract_par_and_key
 
-# I need to wrap the model's ln_like, ln_prior, and ln_prob functions
-# in order to pickle them :(
 from pickle_utils import ln_like, ln_prior, ln_prob
 
 
@@ -33,7 +31,6 @@ def run(
     ln_prob,
     ln_prior,
     p_0,
-    input_fname,
     model,
     pool,
     alt_moves=False,
@@ -59,7 +56,7 @@ def run(
         nwalkers,
         npars,
         ln_prob,
-        args=(input_fname,),
+        args=(model,),
         pool=pool,
         backend=backend,
         moves=moves,
@@ -68,7 +65,7 @@ def run(
     if not extend:
         # use the initial guess as the starting point
         p_0 = utils.initialise_walkers(
-            p_0, p0_scatter_1, nwalkers, ln_prior, model, input_fname
+            p_0, p0_scatter_1, nwalkers, ln_prior, model
         )
 
         # Run the burnin phase
@@ -82,7 +79,7 @@ def run(
             print("Executing the second burn-in phase")
             p_0 = state.coords[np.argmax(state.log_prob)]
             p_0 = utils.initialise_walkers(
-                p_0, p0_scatter_2, nwalkers, ln_prior, model, input_fname
+                p_0, p0_scatter_2, nwalkers, ln_prior, model
             )
 
             # Run that burn-in
@@ -194,23 +191,23 @@ if __name__ in "__main__":
     )
     print("\nFrom the wrapper functions with the above parameters, we get;")
     pars = model.dynasty_par_vals
-    print("a ln_prior of {:.3f}".format(ln_prior(pars, input_fname)))
-    print("a ln_like of {:.3f}".format(ln_like(pars, input_fname)))
-    print("a ln_prob of {:.3f}".format(ln_prob(pars, input_fname)))
+    print("a ln_prior of {:.3f}".format(ln_prior(pars, model)))
+    print("a ln_like of {:.3f}".format(ln_like(pars, model)))
+    print("a ln_prob of {:.3f}".format(ln_prob(pars, model)))
     print()
-    if np.isinf(ln_prior(pars, input_fname)):
+    if np.isinf(ln_prior(pars, model)):
         print("ERROR: Starting position violates priors!")
         print("Offending parameters are:")
 
-        pars, names = model.__get_descendant_params__()
-        for par, name in zip(pars, names):
+        parameters, names = model.__get_descendant_params__()
+        for par, name in zip(parameters, names):
             print("{:>15s}_{:<5s}: Valid?: {}".format(par.name, name, par.isValid))
 
             if not par.isValid:
                 print("  -> {}_{}".format(par.name, name))
 
         # Calculate ln_prior verbosely, for the user's benefit
-        ln_prior(pars, input_fname)
+        ln_prior(pars, model)
         print("If all params are valid; they may lead to invalid combinations.")
         print("Check the ln_prior methods of SimpleEclipse and ComplexEclipse")
         exit()
@@ -295,7 +292,6 @@ if __name__ in "__main__":
             ln_prob,
             ln_prior,
             p_0,
-            input_fname,
             model,
             pool,
             args.alt_moves,

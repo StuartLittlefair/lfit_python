@@ -489,13 +489,13 @@ def fit_summary(
     )
     model_preport += "\nEvaluating the model, we get;\n"
     model_preport += "a ln_prior of {:.3f}\n".format(
-        ln_prior(model.dynasty_par_vals, input_fname)
+        ln_prior(model.dynasty_par_vals, model)
     )
     model_preport += "a ln_like of {:.3f}\n".format(
-        ln_like(model.dynasty_par_vals, input_fname)
+        ln_like(model.dynasty_par_vals, model)
     )
     model_preport += "a ln_prob of {:.3f}\n".format(
-        ln_prob(model.dynasty_par_vals, input_fname)
+        ln_prob(model.dynasty_par_vals, model)
     )
     print(model_preport)
 
@@ -518,13 +518,13 @@ def fit_summary(
     )
     model_report += "\nEvaluating the model, we get;\n"
     model_report += "a ln_prior of {:.3f}\n".format(
-        ln_prior(model.dynasty_par_vals, input_fname)
+        ln_prior(model.dynasty_par_vals, model)
     )
     model_report += "a ln_like of {:.3f}\n".format(
-        ln_like(model.dynasty_par_vals, input_fname)
+        ln_like(model.dynasty_par_vals, model)
     )
     model_report += "a ln_prob of {:.3f}\n".format(
-        ln_prob(model.dynasty_par_vals, input_fname)
+        ln_prob(model.dynasty_par_vals, model)
     )
     model_report += "\n\nThe final fits of this chain are attached below.\n\n"
 
