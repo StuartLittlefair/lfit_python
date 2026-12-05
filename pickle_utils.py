@@ -3,7 +3,7 @@ import numpy as np
 
 def ln_prior(param_vector, model):
     model.dynasty_par_vals = param_vector
-    return np.sum([prior.pdf(val) for prior, val in zip(model.priors, param_vector)])
+    return np.sum([prior.logpdf(val) for prior, val in zip(model.priors, param_vector)])
 
 
 def ln_prob(param_vector, model):
