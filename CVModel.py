@@ -434,6 +434,8 @@ class LCModel(Node):
         """
         dphi = getattr(self, "dphi").currVal
         q = getattr(self, "q").currVal
+        if q <= 0.0 or dphi <= 0.0:
+            return False
         # check for invalid q, dphi (phase width too large for q)
         if roche.findi(q, dphi) < 0.0:
             return False
