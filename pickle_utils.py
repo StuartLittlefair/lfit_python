@@ -8,7 +8,11 @@ def ln_prior(param_vector, model):
 
 def ln_prob(param_vector, model):
     model.dynasty_par_vals = param_vector
-    lnprior = np.sum([prior.pdf(val) for prior, val in zip(model.priors, param_vector)])
+    lnprior = np.sum(
+        [prior.logpdf(val) for prior, val in zip(model.priors, param_vector)]
+    )
+    if np.isinf(lnprior):
+        return -np.inf
     ln_like = model.ln_like()
     val = lnprior + ln_like
 
