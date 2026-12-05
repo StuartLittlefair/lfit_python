@@ -9,7 +9,7 @@ import os
 
 import configobj
 import george
-import lfit_rust as lfit
+import lfit_rs as lfit
 import numpy as np
 import roche
 

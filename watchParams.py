@@ -13,7 +13,7 @@ from pandas import DataFrame
 from CVModel import construct_model
 
 try:
-    from lfit_rust import CV
+    from lfit_rs import CV
 
     print("Successfully imported CV class from lfit!")
     from trm import roche

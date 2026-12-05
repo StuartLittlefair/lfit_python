@@ -5,19 +5,14 @@ from enum import Enum
 
 import configobj
 import emcee
+import h5py
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import scipy.interpolate as interp
 from astropy.stats import sigma_clipped_stats
 
-from mcmc_utils import (
-    flatchain,
-    initialise_walkers,
-    run_burnin,
-    run_mcmc_save,
-    thumbPlot,
-)
+from mcmc_utils import flatchain, thumbPlot
 from model import Param
 from utils import read_chain
 
@@ -37,15 +32,15 @@ def ln_prior(vect, model):
 
     # teff, (usually uniform between allowed range - 6 to 90,000)
     param = model.teff
-    lnp += param.prior.ln_prob(param.currVal)
+    lnp += param.prior.logpdf(param.currVal)
 
     # logg, uniform between allowed range (7.01 to 8.99), or Gaussian from constraints
     param = model.logg
-    lnp += param.prior.ln_prob(param.currVal)
+    lnp += param.prior.logpdf(param.currVal)
 
     # Parallax, gaussian prior of the gaia value.
     param = model.plax
-    lnp += param.prior.ln_prob(param.currVal)
+    lnp += param.prior.logpdf(param.currVal)
 
     # enforce +ve parallax
     if model.plax.currVal <= 0:
@@ -54,7 +49,7 @@ def ln_prior(vect, model):
     # reddening, cannot exceed galactic value (should estimate from line of sight)
     # https://irsa.ipac.caltech.edu/applications/DUST/
     param = model.ebv
-    lnp += param.prior.ln_prob(param.currVal)
+    lnp += param.prior.logpdf(param.currVal)
     return lnp
 
 
@@ -617,7 +612,7 @@ if __name__ == "__main__":
     nthread = int(input_dict["nthread"])
     nwalkers = int(input_dict["nwalkers"])
     scatter = float(input_dict["scatter"])
-    thin = int(input_dict["thin"])
+    thin = int(input_dict.get("thin", 1))
     skip = int(input_dict.get("skip", 0))
     toFit = int(input_dict["fit"])
 
@@ -677,8 +672,8 @@ if __name__ == "__main__":
 
                 system = PhotometricSystem(systems[band])
                 # skip and thin the chain if requested
-                chain[key] = chain[key][skip::thin]
-                mean, _, std = sigma_clipped_stats(chain[key])
+
+                mean, _, std = sigma_clipped_stats(chain[key][skip::thin])
                 flx = Flux(mean, std, system, band, syserr=syserr)
                 print(f"{band} = {flx}")
                 LOGFILE.write(f"{band} = {flx}")
@@ -717,29 +712,45 @@ if __name__ == "__main__":
 
         # mp.set_start_method("spawn")
         pool = mp.Pool(nthread)
-        p0 = initialise_walkers(guessP, scatter, nwalkers, ln_prior, myModel)
+        p0 = np.array(emcee.utils.sample_ball(guessP, scatter * guessP, size=nwalkers))
+
+        backend = emcee.backends.HDFBackend("chain_wd.h5")
+
         sampler = emcee.EnsembleSampler(
             nwalkers,
             npars,
             ln_prob,
             args=(myModel,),
             pool=pool,
+            backend=backend,
         )
 
         # burnIn
-        pos, prob, state = run_burnin(sampler, p0, nburn)
+        print("\n\nExecuting the burn-in phase...")
+        state = sampler.run_mcmc(p0, nburn, store=False, progress=True)
+        skip_initial_state_check = False
+        sampler.reset()
 
         # production
         sampler.reset()
-        col_names = "walker_no " + " ".join(nameList) + " ln_prob"
-        sampler = run_mcmc_save(
-            sampler, pos, nprod, state, "chain_wd.txt", col_names=col_names
+        sampler.run_mcmc(
+            state,
+            nprod,
+            store=True,
+            progress=True,
+            skip_initial_state_check=skip_initial_state_check,
         )
+        pos = sampler.get_last_sample()
+        col_names = "walker_no " + " ".join(nameList) + " ln_prob"
+        with h5py.File("chain_wd.h5", "r+") as f:
+            f["mcmc"].attrs["var_names"] = nameList
+
         # Collect results from all walkers
+        colKeys, df = read_chain("chain_wd.h5")
         fchain = flatchain(sampler.chain, npars, thin=thin)
 
         # Plot the likelihoods
-        likes = sampler.chain[..., -1]
+        likes = sampler.get_log_prob(flat=False).T
 
         # Plot the mean likelihood evolution
         like_mu = np.mean(likes, axis=0)

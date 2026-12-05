@@ -3,6 +3,8 @@ import os
 from functools import partial
 from multiprocessing import Pool
 
+import emcee
+import h5py
 import numpy as np
 import seaborn as sns
 from astropy import constants as const
@@ -14,8 +16,6 @@ from tqdm import tqdm
 from trm import roche
 
 from mcmc_utils import flatchain, readchain_dask
-import emcee
-import h5py
 
 
 def read_wood_file(filename):
