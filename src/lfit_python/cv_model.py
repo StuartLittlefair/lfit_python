@@ -13,7 +13,7 @@ import lfit_rs as lfit
 import numpy as np
 import roche
 
-from model import Node, Param, extract_par_and_key
+from .model import Node, Param, extract_par_and_key
 
 BIG = 9e99
 
@@ -697,16 +697,18 @@ class ComplexGPEclipse(SimpleGPEclipse):
         return names
 
 
-def construct_model(input_file, nodata=False):
+def construct_model(input_file, nodata=False, debug=False):
     """Takes an input filename, and parses it into a model tree.
 
     Inputs:
     -------
       input_file, str:
         The input.dat file to be parsed
+      nodata, bool:
+        Use a blank dummy lightcurve instead of reading the data files.
       debug, bool:
         Enable the debugging flag for the Nodes. Debugging will be written to
-        a file.
+        the DEBUGGING directory.
 
     Output:
     -------
@@ -858,4 +860,5 @@ def construct_model(input_file, nodata=False):
     # Make sure that all the model's Band have eclipses. Otherwise, prune them
     model.children = [band for band in model.children if len(band.children)]
 
+    model.DEBUG = debug
     return model

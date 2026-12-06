@@ -1,7 +1,19 @@
+"""
+Reading and writing MCMC chain files (emcee HDF5, pocoMC HDF5 and legacy
+whitespace-delimited text chains).
+"""
+
 import emcee
 import h5py
 import numpy as np
 import pandas as pd
+
+try:
+    import dask.dataframe as dd
+
+    use_dask = True
+except ImportError:
+    use_dask = False
 
 
 def read_chain(chain_fname):
@@ -69,3 +81,77 @@ def read_emcee_chain(chain_fname):
         nsamples = samples.size // npars // nwalkers
         df["walker_no"] = np.array(list(range(nwalkers)) * nsamples)
     return colKeys, df
+
+
+def flatchain(chain, npars=None, nskip=0, thin=1):
+    """flattens a chain (i.e collects results from all walkers),
+    with options to skip the first nskip parameters, and thin the chain
+    by only retrieving a point every thin steps - thinning can be useful when
+    the steps of the chain are highly correlated"""
+    if npars is None:
+        npars = chain.shape[2]
+    return chain[:, nskip::thin, :].reshape((-1, npars))
+
+
+def readchain(file, **kwargs):
+    """Reads in the chain file in a single thread.
+    Returns the chain in the shape (nwalkers, nprod, npars)
+    """
+    data = pd.read_csv(file, sep=r"\s+", comment="#", **kwargs)
+    data = np.array(data)
+
+    # Figure out what shape the result should have.
+    nwalkers = int(np.amax(data[:, 0]) + 1)
+    nprod = int(data.shape[0] / nwalkers)
+    npars = int(data.shape[1] - 1)
+
+    # empty array to fill. Make it nans to be safe?
+    chain = np.zeros((nwalkers, nprod, npars))
+    chain[:, :, :] = np.nan
+
+    for i in range(nwalkers):
+        index = np.where(data[:, 0] == float(i))
+        chain[i] = data[index, 1:]
+
+    return chain
+
+
+def readchain_dask(file, **kwargs):
+    """Reads in the chain file using threading.
+    Returns the chain in the shape (nwalkers, nprod, npars)."""
+
+    if not use_dask:
+        return readchain(file, **kwargs)
+
+    data = dd.io.read_csv(
+        file,
+        engine="c",
+        header=0,
+        compression=None,
+        na_filter=False,
+        sep=r"\s+",
+        **kwargs
+    )
+    data = data.compute()
+    data = np.array(data)
+
+    # Figure out what shape the result should have.
+    nwalkers = int(np.amax(data[:, 0]) + 1)
+    nprod = int(data.shape[0] / nwalkers)
+    npars = int(data.shape[1] - 1)
+
+    # empty array to fill. Make it nans to be safe?
+    chain = np.zeros((nwalkers, nprod, npars))
+    chain[:, :, :] = np.nan
+
+    for i in range(nwalkers):
+        index = np.where(data[:, 0] == float(i))
+        chain[i] = data[index, 1:]
+
+    return chain
+
+
+def readflatchain(file):
+    data = pd.read_csv(file, header=None, compression=None, sep=r"\s+")
+    data = np.array(data)
+    return data

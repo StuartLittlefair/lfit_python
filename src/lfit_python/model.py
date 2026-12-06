@@ -6,14 +6,10 @@ parameters of that model.
 
 import inspect
 import os
-import warnings
 
 import networkx as nx
 import numpy as np
-import scipy.integrate as intg
 import scipy.stats as stats
-from scipy.optimize import root
-from scipy.special import gamma, gammaincc
 
 TINY = -np.inf
 
@@ -76,7 +72,7 @@ class Param(object):
 
     @property
     def isValid(self):
-        return np.isfinite(self.prior.ln_prob(self.currVal))
+        return np.isfinite(self.prior.logpdf(self.currVal))
 
 
 class Node:

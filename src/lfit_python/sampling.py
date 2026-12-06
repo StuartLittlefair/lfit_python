@@ -1,47 +1,48 @@
 """
-Helper functions to aid the MCMC nuts and bolts.
+Helper functions for the MCMC nuts and bolts: starting walkers, running the
+emcee sampler, and convergence diagnostics.
 """
 
-import warnings
-
-import corner
 import emcee
 import numpy as np
-import pandas as pd
-import seaborn
-from matplotlib import pyplot as plt
 
 # lightweight progress bar
 from tqdm import tqdm
 
-try:
-    import dask.dataframe as dd
-
-    use_dask = True
-except ImportError:
-    use_dask = False
+from .likelihood import ln_prior, ln_prob
+from .model import extract_par_and_key
 
 TINY = -np.inf
+
+# Relative scatter applied to each kind of parameter when starting walkers
+# with ``per_parameter=True`` (the ``comp_scat`` option in the input file).
+SCATTER_FACTORS = {
+    "ln_ampin_gp": 5.0,
+    "ln_ampout_gp": 5.0,
+    "tau_gp": 5.0,
+    "q": 1,
+    "rwd": 1,
+    "dphi": 0.2,
+    "dFlux": 1,
+    "sFlux": 1,
+    "wdFlux": 1,
+    "rsFlux": 1,
+    "rdisc": 1,
+    "ulimb": 1e-6,
+    "scale": 1,
+    "fis": 1,
+    "dexp": 1,
+    "phi0": 1,
+    "az": 1,
+    "exp1": 1,
+    "exp2": 1,
+    "yaw": 1,
+    "tilt": 1,
+}
 
 
 def fracWithin(pdf, val):
     return pdf[pdf >= val].sum()
-
-
-def thumbPlot(chain, labels, **kwargs):
-    seaborn.set(style="ticks")
-    seaborn.set_style({"xtick.direction": "in", "ytick.direction": "in"})
-    fig = corner.corner(
-        chain,
-        labels=labels,
-        bins=30,
-        quantiles=[0.16, 0.5, 0.84],
-        show_titles=True,
-        title_fmt=".1e",
-        label_kwargs=dict(fontsize=18),
-        **kwargs
-    )
-    return fig
 
 
 def initialise_walkers(p, scatter, nwalkers, ln_prob, model):
@@ -102,6 +103,140 @@ def initialise_walkers(p, scatter, nwalkers, ln_prob, model):
         print()
 
     return p0
+
+
+def walker_scatter(model, scatter, per_parameter=False):
+    """Fractional scatter for each variable parameter of ``model``.
+
+    If ``per_parameter`` is True, ``scatter`` is multiplied by the factor for
+    each kind of parameter in ``SCATTER_FACTORS``. GP parameters whose names
+    start with "ln" are left at ``scatter``.
+    """
+    p0_scatter = np.full(len(model.dynasty_par_vals), float(scatter))
+    if per_parameter:
+        for i, name in enumerate(model.dynasty_par_names):
+            # Get the parameter of this parName, striping off the node encoding
+            key, _ = extract_par_and_key(name)
+            # Skip the GP params
+            if key.startswith("ln"):
+                continue
+            p0_scatter[i] *= SCATTER_FACTORS[key]
+    return p0_scatter
+
+
+def run_emcee(
+    model,
+    p_0,
+    nwalkers,
+    nburn,
+    nprod,
+    scatter_1,
+    scatter_2=None,
+    double_burnin=False,
+    pool=None,
+    alt_moves=False,
+    extend=False,
+    chain_fname="chain_prod.h5",
+    log_prob_fn=ln_prob,
+    log_prior_fn=ln_prior,
+):
+    """Run burn-in and production phases of an emcee fit to ``model``.
+
+    The production chain is written to the HDF5 file ``chain_fname``.
+
+    Inputs:
+    -------
+      model: Node
+        The model; passed as the only extra argument to ``log_prob_fn``.
+      p_0: array
+        Starting parameter vector.
+      nwalkers, nburn, nprod: int
+        Number of walkers, burn-in steps and production steps.
+      scatter_1, scatter_2: array
+        Fractional scatter of the starting ball for the first and (if
+        ``double_burnin``) second burn-in phases.
+      double_burnin: bool
+        Run a second burn-in, restarted around the best walker of the first.
+      pool: optional
+        A pool with a ``map`` method, passed to emcee.
+      alt_moves: bool
+        Use differential evolution moves instead of the default stretch move.
+      extend: bool
+        Skip burn-in and continue the chain already in ``chain_fname``.
+
+    Returns:
+    --------
+      emcee.EnsembleSampler
+    """
+    npars = len(p_0)
+    if double_burnin and not extend and scatter_2 is None:
+        raise ValueError("double_burnin needs scatter_2")
+
+    backend = emcee.backends.HDFBackend(chain_fname)
+    if not extend:
+        # reset backend, overwriting existing chain if needs be
+        backend.reset(nwalkers, npars)
+
+    # Create the sampler
+    if alt_moves:
+        # use the differential evolution moves
+        moves = [
+            (emcee.moves.DEMove(), 0.7),
+            (emcee.moves.DESnookerMove(), 0.3),
+        ]
+    else:
+        # used the default Goodman & Weare stretch move
+        moves = None
+
+    sampler = emcee.EnsembleSampler(
+        nwalkers,
+        npars,
+        log_prob_fn,
+        args=(model,),
+        pool=pool,
+        backend=backend,
+        moves=moves,
+    )
+
+    if not extend:
+        # use the initial guess as the starting point
+        p_0 = initialise_walkers(
+            np.asarray(p_0), scatter_1, nwalkers, log_prior_fn, model
+        )
+
+        # Run the burnin phase
+        print("\n\nExecuting the burn-in phase...")
+        state = sampler.run_mcmc(p_0, nburn, store=False, progress=True)
+
+        # Do we want to do that again?
+        if double_burnin:
+            # If we wanted to run a second burn-in phase, then do. Scatter the
+            # position about the first burn
+            print("Executing the second burn-in phase")
+            p_0 = state.coords[np.argmax(state.log_prob)]
+            p_0 = initialise_walkers(p_0, scatter_2, nwalkers, log_prior_fn, model)
+
+            # Run that burn-in
+            state = sampler.run_mcmc(p_0, nburn, store=False, progress=True)
+
+        # Now, reset the sampler. We'll use the result of the burn-in phase to
+        # re-initialise it.
+        sampler.reset()
+        skip_initial_state_check = False
+    else:
+        # start from chain position
+        state = None
+        skip_initial_state_check = True
+
+    print("Starting the main MCMC chain. Probably going to take a while!")
+    sampler.run_mcmc(
+        state,
+        nprod,
+        store=True,
+        progress=True,
+        skip_initial_state_check=skip_initial_state_check,
+    )
+    return sampler
 
 
 def run_burnin(sampler, startPos, nSteps, storechain=False, progress=True):
@@ -262,88 +397,6 @@ def run_ptmcmc_save(
     return sampler
 
 
-def flatchain(chain, npars=None, nskip=0, thin=1):
-    """flattens a chain (i.e collects results from all walkers),
-    with options to skip the first nskip parameters, and thin the chain
-    by only retrieving a point every thin steps - thinning can be useful when
-    the steps of the chain are highly correlated"""
-    if npars is None:
-        npars = chain.shape[2]
-    return chain[:, nskip::thin, :].reshape((-1, npars))
-
-
-def readchain(file, **kwargs):
-    """Reads in the chain file in a single thread.
-    Returns the chain in the shape (nwalkers, nprod, npars)
-    """
-    data = pd.read_csv(file, sep=r"\s+", comment="#", **kwargs)
-    data = np.array(data)
-
-    # Figure out what shape the result should have.
-    nwalkers = int(np.amax(data[:, 0]) + 1)
-    nprod = int(data.shape[0] / nwalkers)
-    npars = int(data.shape[1] - 1)
-
-    # empty array to fill. Make it nans to be safe?
-    chain = np.zeros((nwalkers, nprod, npars))
-    chain[:, :, :] = np.nan
-
-    for i in range(nwalkers):
-        index = np.where(data[:, 0] == float(i))
-        chain[i] = data[index, 1:]
-
-    return chain
-
-
-def readchain_dask(file, **kwargs):
-    """Reads in the chain file using threading.
-    Returns the chain in the shape (nwalkers, nprod, npars)."""
-
-    if not use_dask:
-        return readchain(file, **kwargs)
-
-    data = dd.io.read_csv(
-        file,
-        engine="c",
-        header=0,
-        compression=None,
-        na_filter=False,
-        sep=r"\s+",
-        **kwargs
-    )
-    data = data.compute()
-    data = np.array(data)
-
-    # Figure out what shape the result should have.
-    nwalkers = int(np.amax(data[:, 0]) + 1)
-    nprod = int(data.shape[0] / nwalkers)
-    npars = int(data.shape[1] - 1)
-
-    # empty array to fill. Make it nans to be safe?
-    chain = np.zeros((nwalkers, nprod, npars))
-    chain[:, :, :] = np.nan
-
-    for i in range(nwalkers):
-        index = np.where(data[:, 0] == float(i))
-        chain[i] = data[index, 1:]
-
-    return chain
-
-
-def readflatchain(file):
-    data = pd.read_csv(file, header=None, compression=None, sep=r"\s+")
-    data = np.array(data)
-    return data
-
-
-def plotchains(chain, npar, alpha=0.2):
-    nwalkers, nsteps, npars = chain.shape
-    fig = plt.figure()
-    for i in range(nwalkers):
-        plt.plot(chain[i, :, npar], alpha=alpha, color="k")
-    return fig
-
-
 def GR_diagnostic(sampler_chain):
     """Gelman & Rubin check for convergence."""
     m, n, ndim = np.shape(sampler_chain)
@@ -377,34 +430,3 @@ def GR_diagnostic(sampler_chain):
     return R_hats
 
 
-def rebin(xbins, x, y, e=None, weighted=True, errors_from_rms=False):
-    digitized = np.digitize(x, xbins)
-    xbin = []
-    ybin = []
-    ebin = []
-    for i in range(0, len(xbins)):
-        bin_y_vals = y[digitized == i]
-        bin_x_vals = x[digitized == i]
-        if e is not None:
-            bin_e_vals = e[digitized == i]
-        if weighted:
-            if e is None:
-                raise Exception("Cannot compute weighted mean without errors")
-            weights = 1.0 / bin_e_vals**2
-            xbin.append(np.sum(weights * bin_x_vals) / np.sum(weights))
-            ybin.append(np.sum(weights * bin_y_vals) / np.sum(weights))
-            if errors_from_rms:
-                ebin.append(np.std(bin_y_vals))
-            else:
-                ebin.append(np.sqrt(1.0 / np.sum(weights)))
-        else:
-            xbin.append(bin_x_vals.mean())
-            ybin.append(bin_y_vals.mean())
-            if errors_from_rms:
-                ebin.append(np.std(bin_y_vals))
-            else:
-                ebin.append(np.sqrt(np.sum(bin_e_vals**2)) / len(bin_e_vals))
-    xbin = np.array(xbin)
-    ybin = np.array(ybin)
-    ebin = np.array(ebin)
-    return (xbin, ybin, ebin)

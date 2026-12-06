@@ -12,11 +12,20 @@ Chains/**
 .DS_Store
 
 !input.dat
-!Hamada/mr_hamada.dat
+!examples/*.dat
+!src/lfit_python/data/**/*.dat
 
-test_data
-!test_data/lightcurve/*
-!test_data/*.dat
+# build and run outputs
+__pycache__/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+Initial_figs/
+Final_figs/
+DEBUGGING/
+chain_prod.h5
+chain_wd.h5
 
 example.py
 Benchmarking.py

@@ -1,3 +1,10 @@
+"""
+Bokeh app for inspecting an lfit model and adjusting its starting parameters.
+
+Run it with ``lfit-watch [mcmc_input.dat]``, which starts a bokeh server.
+"""
+
+import sys
 from os import getcwd
 
 import configobj
@@ -10,17 +17,11 @@ from bokeh.models.widgets.buttons import Button, Toggle
 from bokeh.plotting import curdoc, figure
 from pandas import DataFrame
 
-from CVModel import construct_model
+import roche
+from lfit_rs import CV
 
-try:
-    from lfit_rs import CV
-
-    print("Successfully imported CV class from lfit!")
-    from trm import roche
-
-    print("Successfully imported trm.roche!")
-except ImportError:
-    raise ImportError("Failed to import model modules!")
+# bokeh runs this file as a script, so imports must be absolute
+from lfit_python.cv_model import construct_model
 
 
 def parseInput(file):
@@ -475,7 +476,7 @@ class Watcher:
             print("\npar: {}".format(key))
             print("new line:\n{}".format(item))
 
-        with open("mcmc_input.dat", "w") as f:
+        with open(self.mcmc_fname, "w") as f:
             for line in mcmc_file:
                 if not line.startswith("#"):
                     splitted = line.strip().split(" ")
@@ -989,11 +990,12 @@ class Watcher:
         pass
 
 
-if __name__ in "__main__":
-    print("This script must be run within a bokeh server:")
-    print("  bokeh serve --show watchParams.py")
+if __name__ == "__main__":
+    print("This app must be run within a bokeh server:")
+    print("  lfit-watch mcmc_input.dat")
     print("Stopping!")
 else:
-    mc_fname = "mcmc_input.dat"
+    # bokeh passes `--args` through in sys.argv
+    mc_fname = sys.argv[1] if len(sys.argv) > 1 else "mcmc_input.dat"
 
     watcher = Watcher(mcmc_input=mc_fname)

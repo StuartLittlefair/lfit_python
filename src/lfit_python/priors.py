@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from model import Node
+from .model import Node
 
 
 class CustomPrior:
