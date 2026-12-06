@@ -71,7 +71,7 @@ class Lightcurve:
         flux = flux[mask]
         error = error[mask]
 
-        width = np.mean(np.diff(phase)) * np.ones_like(phase) / 2.0
+        width = np.mean(np.diff(phase)) * np.ones_like(phase)
 
         # Set the name of this eclipse as the filename of the data file.
         if name is None:
