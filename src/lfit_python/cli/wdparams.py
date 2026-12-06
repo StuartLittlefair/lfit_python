@@ -20,11 +20,11 @@ from ..wdparams import Flux, PhotometricSystem, WDModel, ln_prob, plotFluxes
 
 
 def main(argv=None):
-    LOGFILE = open("WDPARAMS.LOGS", "w")
-
     parser = argparse.ArgumentParser(description="Fit WD Fluxes")
     parser.add_argument("file", action="store", help="input file")
     args = parser.parse_args(argv)
+
+    LOGFILE = open("WDPARAMS.LOGS", "w")
 
     # Use parseInput function to read data from input file
     input_dict = configobj.ConfigObj(args.file)

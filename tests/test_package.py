@@ -22,12 +22,15 @@ CLI_MODULES = [
 
 
 @pytest.mark.parametrize("name", CLI_MODULES)
-def test_cli_help(name, capsys):
+def test_cli_help(name, capsys, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
     cli = importlib.import_module(f"lfit_python.cli.{name}")
     with pytest.raises(SystemExit) as exc:
         cli.main(["--help"])
     assert exc.value.code == 0
     assert "usage:" in capsys.readouterr().out
+    # --help must not leave log files behind
+    assert not any(tmp_path.iterdir())
 
 
 @pytest.mark.parametrize(
@@ -106,8 +109,10 @@ def test_param_is_valid_uses_scipy_logpdf():
     assert not par.isValid
 
 
-def test_construct_model_debug_does_not_replace_data(input_file):
+def test_construct_model_debug_does_not_replace_data(input_file, tmp_path, monkeypatch):
     from lfit_python.cv_model import construct_model
+
+    monkeypatch.chdir(tmp_path)  # debug logs are written to ./DEBUGGING
 
     model = construct_model(input_file, debug=True)
     assert model.DEBUG
