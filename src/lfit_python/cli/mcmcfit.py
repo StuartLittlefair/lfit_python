@@ -18,7 +18,7 @@ import numpy as np
 from ..cv_model import construct_model
 from ..likelihood import ln_like, ln_prior, ln_prob
 from ..plotting import nxdraw, plot_model
-from ..sampling import run_emcee, walker_scatter
+from ..sampling import run_emcee
 from ..summary import fit_summary
 
 CHAIN_FNAME = "chain_prod.h5"
@@ -139,11 +139,6 @@ def main(argv=None):
     # p_0 is the initial position vector of the MCMC walker
     p_0 = model.dynasty_par_vals
 
-    # Scatter of the starting ball for each burn-in phase. If comp_scat is
-    # asked for, each parameter is scattered by a different amount.
-    p0_scatter_1 = walker_scatter(model, scatter_1, per_parameter=comp_scat)
-    p0_scatter_2 = walker_scatter(model, scatter_2, per_parameter=comp_scat)
-
     # Run MCMC
     with mp.get_context("spawn").Pool(nthreads) as pool:
         run_emcee(
@@ -152,8 +147,11 @@ def main(argv=None):
             nwalkers,
             nburn,
             nprod,
-            p0_scatter_1,
-            p0_scatter_2,
+            scatter_1,
+            scatter_2,
+            # If comp_scat is asked for, each parameter is scattered by a
+            # different amount.
+            per_parameter_scatter=comp_scat,
             double_burnin=double_burnin,
             pool=pool,
             alt_moves=args.alt_moves,

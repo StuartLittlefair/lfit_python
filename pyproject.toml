@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "lfit_python"
 version = "0.1.0"
-description = "Hierarchical MCMC fitting of cataclysmic variable eclipse lightcurves with lfit"
+description = "Hierarchical MCMC fitting of cataclysmic variable eclipse lightcurves with lfit_rs"
 readme = "README.md"
 requires-python = ">=3.9"
 authors = [{ name = "Stuart Littlefair" }]
@@ -16,7 +16,7 @@ dependencies = [
     "emcee>=3",
     "george",
     "h5py",
-    "lfit_rs",
+    "lfit_rs>=0.4.0",
     "matplotlib>=3.6",
     "networkx",
     "numpy",

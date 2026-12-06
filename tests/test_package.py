@@ -118,15 +118,41 @@ def test_construct_model_debug_does_not_replace_data(input_file):
 
 def test_walker_scatter(model):
     from lfit_python.model import extract_par_and_key
-    from lfit_python.sampling import SCATTER_FACTORS, walker_scatter
+    from lfit_python.sampling import (
+        ABSOLUTE_SCATTER_SCALES,
+        SCATTER_FACTORS,
+        walker_scatter,
+    )
 
-    flat = walker_scatter(model, 0.1)
-    np.testing.assert_allclose(flat, 0.1)
-
-    scaled = walker_scatter(model, 0.1, per_parameter=True)
-    for value, name in zip(scaled, model.dynasty_par_names):
+    names, values = model.dynasty_par_names, np.array(model.dynasty_par_vals)
+    flat = walker_scatter(names, values, 0.1)
+    scaled = walker_scatter(names, values, 0.1, per_parameter=True)
+    for name, value, s_flat, s_scaled in zip(names, values, flat, scaled):
         key, _ = extract_par_and_key(name)
-        assert value == pytest.approx(0.1 * SCATTER_FACTORS[key])
+        if key in ABSOLUTE_SCATTER_SCALES:
+            expected = 0.1 * ABSOLUTE_SCATTER_SCALES[key]
+        else:
+            expected = 0.1 * abs(value)
+        assert s_flat == pytest.approx(expected)
+        assert s_scaled == pytest.approx(expected * SCATTER_FACTORS[key])
+
+
+def test_walkers_spread_in_parameters_starting_at_zero(model):
+    """az, yaw and phi0 sit near zero; scatter proportional to their value
+    left every walker at exactly the same place."""
+    from lfit_python.likelihood import ln_prior
+    from lfit_python.sampling import initialise_walkers, walker_scatter
+
+    names = model.dynasty_par_names
+    values = np.array(model.dynasty_par_vals)
+    for key in ("az_0", "phi0_0"):
+        values[names.index(key)] = 0.0
+    model.dynasty_par_vals = values
+
+    sigma = walker_scatter(names, values, 0.1)
+    walkers = initialise_walkers(values, sigma, 40, ln_prior, model)
+    for key in ("az_0", "phi0_0"):
+        assert np.std(walkers[:, names.index(key)]) > 0
 
 
 def test_fit_summary_reads_pocomc_chain(model, input_file, tmp_path, monkeypatch):

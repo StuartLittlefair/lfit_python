@@ -40,16 +40,32 @@ SCATTER_FACTORS = {
     "tilt": 1,
 }
 
+# Parameters that are naturally close to zero are scattered by a fixed amount,
+# ``scatter * scale``, instead of a fraction of their value (which would give
+# no scatter at all for a starting value of 0). E.g. a scatter of 0.1 spreads
+# az and yaw by 10 degrees and phi0 by 0.001 in phase.
+ABSOLUTE_SCATTER_SCALES = {
+    "az": 100.0,
+    "yaw": 100.0,
+    "phi0": 0.01,
+}
+
 
 def fracWithin(pdf, val):
     return pdf[pdf >= val].sum()
 
 
 def initialise_walkers(p, scatter, nwalkers, ln_prob, model):
+    """Start ``nwalkers`` walkers in a ball around ``p``.
+
+    ``scatter`` is the standard deviation of the ball for each parameter
+    (see ``walker_scatter``). Walkers where ``ln_prob(walker, model)`` is not
+    finite are moved near randomly chosen valid walkers until all are valid.
+    """
     print("\n\nInitialising walkers")
 
     # Create starting ball of walkers with a certain amount of scatter
-    p0 = np.array(emcee.utils.sample_ball(p, scatter * p, size=nwalkers))
+    p0 = np.array(emcee.utils.sample_ball(p, scatter, size=nwalkers))
 
     print("Checking initial walker ball for invalid locations...")
     ln_probs = [ln_prob(p, model) for p in p0]
@@ -95,7 +111,7 @@ def initialise_walkers(p, scatter, nwalkers, ln_prob, model):
         replacements = p0[isValid][replacement_rows]
         # Add scatter to replacement values
         replacements += (
-            0.5 * replacements * scatter * np.random.normal(size=replacements.shape)
+            0.5 * scatter * np.random.normal(size=replacements.shape)
         )
         # Replace invalid walkers with new values
         p0[~isValid] = replacements
@@ -105,23 +121,41 @@ def initialise_walkers(p, scatter, nwalkers, ln_prob, model):
     return p0
 
 
-def walker_scatter(model, scatter, per_parameter=False):
-    """Fractional scatter for each variable parameter of ``model``.
+def walker_scatter(names, values, scatter, per_parameter=False):
+    """Standard deviation of the starting ball for each parameter.
 
-    If ``per_parameter`` is True, ``scatter`` is multiplied by the factor for
-    each kind of parameter in ``SCATTER_FACTORS``. GP parameters whose names
-    start with "ln" are left at ``scatter``.
+    Most parameters are scattered by ``scatter * |value|``. Those in
+    ``ABSOLUTE_SCATTER_SCALES`` are scattered by ``scatter * scale`` instead,
+    because they are naturally close to zero.
+
+    If ``per_parameter`` is True (the ``comp_scat`` input option), the scatter
+    is also multiplied by the factor for each kind of parameter in
+    ``SCATTER_FACTORS``. GP parameters whose names start with "ln" are not.
+
+    Inputs:
+    -------
+      names: list of str
+        Parameter names, e.g. ``model.dynasty_par_names``.
+      values: array
+        Parameter values to scatter around.
+      scatter: float
+        Fractional scatter, e.g. ``first_scatter`` in the input file.
+      per_parameter: bool
+        Apply ``SCATTER_FACTORS``.
     """
-    p0_scatter = np.full(len(model.dynasty_par_vals), float(scatter))
-    if per_parameter:
-        for i, name in enumerate(model.dynasty_par_names):
-            # Get the parameter of this parName, striping off the node encoding
-            key, _ = extract_par_and_key(name)
-            # Skip the GP params
-            if key.startswith("ln"):
-                continue
-            p0_scatter[i] *= SCATTER_FACTORS[key]
-    return p0_scatter
+    sigma = []
+    for name, value in zip(names, values):
+        # Get the parameter of this parName, striping off the node encoding
+        key, _ = extract_par_and_key(name)
+        if key in ABSOLUTE_SCATTER_SCALES:
+            s = scatter * ABSOLUTE_SCATTER_SCALES[key]
+        else:
+            s = scatter * abs(value)
+        # Skip the GP params
+        if per_parameter and not key.startswith("ln"):
+            s *= SCATTER_FACTORS.get(key, 1.0)
+        sigma.append(s)
+    return np.array(sigma)
 
 
 def run_emcee(
@@ -132,6 +166,7 @@ def run_emcee(
     nprod,
     scatter_1,
     scatter_2=None,
+    per_parameter_scatter=False,
     double_burnin=False,
     pool=None,
     alt_moves=False,
@@ -148,13 +183,16 @@ def run_emcee(
     -------
       model: Node
         The model; passed as the only extra argument to ``log_prob_fn``.
+        Its ``dynasty_par_names`` name the parameters in ``p_0``.
       p_0: array
         Starting parameter vector.
       nwalkers, nburn, nprod: int
         Number of walkers, burn-in steps and production steps.
-      scatter_1, scatter_2: array
+      scatter_1, scatter_2: float
         Fractional scatter of the starting ball for the first and (if
-        ``double_burnin``) second burn-in phases.
+        ``double_burnin``) second burn-in phases. See ``walker_scatter``.
+      per_parameter_scatter: bool
+        Scale the scatter of each kind of parameter by ``SCATTER_FACTORS``.
       double_burnin: bool
         Run a second burn-in, restarted around the best walker of the first.
       pool: optional
@@ -200,9 +238,10 @@ def run_emcee(
 
     if not extend:
         # use the initial guess as the starting point
-        p_0 = initialise_walkers(
-            np.asarray(p_0), scatter_1, nwalkers, log_prior_fn, model
-        )
+        p_0 = np.asarray(p_0, dtype=float)
+        names = model.dynasty_par_names
+        sigma = walker_scatter(names, p_0, scatter_1, per_parameter_scatter)
+        p_0 = initialise_walkers(p_0, sigma, nwalkers, log_prior_fn, model)
 
         # Run the burnin phase
         print("\n\nExecuting the burn-in phase...")
@@ -214,7 +253,8 @@ def run_emcee(
             # position about the first burn
             print("Executing the second burn-in phase")
             p_0 = state.coords[np.argmax(state.log_prob)]
-            p_0 = initialise_walkers(p_0, scatter_2, nwalkers, log_prior_fn, model)
+            sigma = walker_scatter(names, p_0, scatter_2, per_parameter_scatter)
+            p_0 = initialise_walkers(p_0, sigma, nwalkers, log_prior_fn, model)
 
             # Run that burn-in
             state = sampler.run_mcmc(p_0, nburn, store=False, progress=True)

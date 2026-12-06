@@ -13,6 +13,7 @@ from lfit_python.sampling import initialise_walkers, run_emcee
 class SmallModel:
     def __init__(self):
         self.dynasty_par_vals = [1.0]
+        self.dynasty_par_names = ["q_core"]
         self.priors = [norm()]
 
     def ln_like(self):
@@ -86,8 +87,8 @@ def test_run_uses_model_for_walker_initialisation_and_sampler(tmp_path, monkeypa
             nwalkers=4,
             nburn=2,
             nprod=2,
-            scatter_1=np.array([0.1]),
-            scatter_2=np.array([0.05]),
+            scatter_1=0.1,
+            scatter_2=0.05,
             double_burnin=True,
             pool=pool,
         )
@@ -100,4 +101,4 @@ def test_run_uses_model_for_walker_initialisation_and_sampler(tmp_path, monkeypa
 def test_run_double_burnin_requires_second_scatter(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     with pytest.raises(ValueError, match="scatter_2"):
-        run_emcee(SmallModel(), [1.0], 4, 2, 2, np.array([0.1]), double_burnin=True)
+        run_emcee(SmallModel(), [1.0], 4, 2, 2, 0.1, double_burnin=True)

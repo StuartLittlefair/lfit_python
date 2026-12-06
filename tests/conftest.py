@@ -4,8 +4,8 @@ from pathlib import Path
 import configobj
 import pytest
 
-# Never open plot windows during tests
-os.environ.setdefault("MPLBACKEND", "Agg")
+# Never open plot windows during tests, whatever the user's MPLBACKEND says
+os.environ["MPLBACKEND"] = "Agg"
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 

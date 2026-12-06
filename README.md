@@ -32,7 +32,7 @@ The module has, essentially, one main useful object with one main function. The 
 | 8 | `ulimb` | linear limb darkening parameter for white dwarf |
 | 9 | `rwd` | white dwarf radius (scaled to XL1) |
 | 10 | `scale` | bright spot scale (scaled to XL1) |
-| 11 | `az` | the azimuth of the bright spot strip (w.r.t to line of centres between stars) |
+| 11 | `az` | the azimuth of the bright spot strip, measured w.r.t. the tangent to the disc at the bright spot, so usually close to 0 (see note below) |
 | 12 | `fis` | the fraction of the bright spot's flux which radiates isotropically |
 | 13 | `dexp` | the exponent which governs how the brightness of the disc falls off with radius |
 | 14 | `phi0` | a phase offset |
@@ -40,6 +40,22 @@ The module has, essentially, one main useful object with one main function. The 
 | 16 | `exp2` | [complex BS only] BS strip second exponent |
 | 17 | `tilt` | [complex BS only] BS strip emission tilt, away from normal |
 | 18 | `yaw` | [complex BS only] BS strip emission yaw, away from normal |
+
+**Bright spot azimuth:** earlier versions of `lfit_rs` measured `az` from the line of centres between the stars, where typical values were around 100–150°. It is now measured from the tangent to the disc rim at the bright spot, so it should be roughly 0. The same `az` therefore gives a different bright spot orientation than before. To convert an old value, use
+
+    az_new = az_old - (θ_bs + 90°)
+
+where `θ_bs = atan2(y_bs, x_bs)` is the position angle of the bright spot, measured from the line of centres. `θ_bs` depends on `q` and `rdisc`, so each eclipse (and each parameter set) must be converted separately, and priors on `az` need setting afresh. For example, with `roche`:
+
+```python
+import numpy as np
+import roche
+
+r, _ = roche.bspot(q, rdisc * roche.xl1(q))
+az_new = az_old - (np.degrees(np.arctan2(r.y, r.x)) + 90.0)
+```
+
+The [example input file](examples/mcmc_input.dat) uses the new convention.
 
 ```python
 import lfit_rs
