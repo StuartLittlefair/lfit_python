@@ -374,21 +374,19 @@ class Watcher:
     def update_lc_model(self):
         """Copy the slider values into the model, and redraw it."""
         ecl = self.current_eclipse
-        labels = (ecl.label, ecl.parent.label, self.model.label)
         sliders = self.par_sliders + self.par_sliders_GP
         if self.complex:
             sliders = sliders + self.par_sliders_complex
-        slider_vals = {
-            "{}_{}".format(s.name, label): s.value for s in sliders for label in labels
-        }
 
-        names = self.model.dynasty_par_names
-        old_pars = self.model.dynasty_par_vals
-        new_pars = [slider_vals.get(n, v) for n, v in zip(names, old_pars)]
-        for name, old, new in zip(names, old_pars, new_pars):
-            if old != new:
-                log.debug("%s: %.4f -> %.4f", name, old, new)
-        self.model.dynasty_par_vals = new_pars
+        # Set the Params directly, rather than through the model's parameter
+        # vector, which leaves out fixed parameters (isVar = 0)
+        params = ecl.ancestor_param_dict
+        old_vals = {name: param.currVal for name, param in params.items()}
+        for slider in sliders:
+            param = params.get(slider.name)
+            if param is not None and param.currVal != slider.value:
+                log.debug("%s: %.4f -> %.4f", slider.name, param.currVal, slider.value)
+                param.currVal = slider.value
 
         try:
             components = ecl.calcComponents()
@@ -397,7 +395,8 @@ class Watcher:
             self.console_logs.text = str(e)
             self.lc_change_fname_button.button_type = "danger"
             self.lc_isvalid.button_type = "danger"
-            self.model.dynasty_par_vals = old_pars
+            for name, val in old_vals.items():
+                params[name].currVal = val
             return
 
         self.console_logs.text = NO_ERRORS
@@ -485,8 +484,9 @@ if __name__ == "__main__":
     print("This app must be run within a bokeh server:")
     print("  lfit-watch mcmc_input.dat")
     print("Stopping!")
-else:
-    # bokeh passes `--args` through in sys.argv
+elif __name__.startswith("bokeh_app_"):
+    # bokeh runs this file as a module named bokeh_app_<id>, and passes
+    # `--args` through in sys.argv. Other apps import it for its helpers.
     args = parse_args(sys.argv[1:])
     if args.verbose:
         log.setLevel(logging.DEBUG)

@@ -17,7 +17,7 @@ dependencies = [
     "george",
     "h5py",
     "lfit_rs>=0.4.0",
-    "matplotlib>=3.6",
+    "matplotlib>=3.7",
     "networkx",
     "numpy",
     "pandas",
@@ -43,6 +43,7 @@ lfit-physparams = "lfit_python.cli.physparams:main"
 lfit-limbdark = "lfit_python.cli.limbdark:main"
 lfit-reddening = "lfit_python.cli.reddening:main"
 lfit-watch = "lfit_python.cli.watch:main"
+lfit-cvview = "lfit_python.cli.cvview:main"
 
 [project.urls]
 Homepage = "https://github.com/StuartLittlefair/lfit_python"
@@ -51,7 +52,7 @@ Homepage = "https://github.com/StuartLittlefair/lfit_python"
 where = ["src"]
 
 [tool.setuptools.package-data]
-lfit_python = ["data/**/*"]
+lfit_python = ["data/**/*", "styles/*.mplstyle"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
