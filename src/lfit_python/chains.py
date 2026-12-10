@@ -84,7 +84,6 @@ def read_emcee_chain(chain_fname):
         colKeys = list(f["mcmc"].attrs["var_names"])
         df = pd.DataFrame(samples, columns=colKeys)
         df["ln_prob"] = reader.get_log_prob(discard=0, flat=True, thin=1)
-        nsamples = samples.size // npars // nwalkers
         df["walker_no"] = np.array(list(range(nwalkers)) * nsamples)
     return colKeys, df
 
@@ -136,7 +135,7 @@ def readchain_dask(file, **kwargs):
         compression=None,
         na_filter=False,
         sep=r"\s+",
-        **kwargs
+        **kwargs,
     )
     data = data.compute()
     data = np.array(data)
